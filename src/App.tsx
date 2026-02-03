@@ -126,6 +126,7 @@ const App: React.FC = () => {
   
   // New state for daily view
   const [dailyViewMonth, setDailyViewMonth] = useState<string>("");
+  const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
 
   // Fetch expenses on mount
   useEffect(() => {
@@ -327,7 +328,8 @@ const App: React.FC = () => {
         return expDate >= weekStart && expDate <= weekEnd;
       });
     } else if (timeScope === "month") {
-      const [year, month] = selectedMonth.split('-');
+      const targetMonth = hoveredMonth || selectedMonth;
+      const [year, month] = targetMonth.split('-');
       filteredExpenses = expenses.filter(exp => {
         const expDate = parseLocalDate(exp.date);
         return expDate.getFullYear() === parseInt(year) && 
@@ -355,7 +357,7 @@ const App: React.FC = () => {
     return Object.entries(categoryTotals)
       .filter(([_, value]) => value > 0)
       .map(([name, value]) => ({ name, value }));
-  }, [expenses, timeScope, selectedMonth, selectedDate, selectedYear]);
+  }, [expenses, timeScope, selectedMonth, selectedDate, selectedYear, dailyViewMonth, hoveredMonth]);
 
   const chartData = useMemo(() => {
     if (timeScope === "year") return []; // No line chart for yearly view
@@ -464,6 +466,14 @@ const App: React.FC = () => {
   const handleBackToMonthly = () => {
     setTimeScope("month");
     setDailyViewMonth("");
+    setHoveredMonth(null);
+  };
+
+  const navigateMonth = (direction: 'prev' | 'next') => {
+    const [year, month] = dailyViewMonth.split('-').map(Number);
+    const date = new Date(year, month - 1 + (direction === 'next' ? 1 : -1));
+    const newMonth = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    setDailyViewMonth(newMonth);
   };
 
   return (
@@ -702,16 +712,43 @@ const App: React.FC = () => {
               </div>
             )}
 
-            {/* Back button for daily view */}
+            {/* Back button and Month Navigation for daily view */}
             {timeScope === "daily" && (
-              <div className="d-flex justify-content-center mt-2">
+              <div className="d-flex justify-content-center align-items-center mt-2 gap-3">
+                <Button
+                  variant="outline-secondary"
+                  size="sm"
+                  onClick={() => navigateMonth('prev')}
+                  title="Previous Month"
+                >
+                  &lt;
+                </Button>
+                
+                {/* Month Navigation Control */}
+                <div className="d-flex flex-column align-items-center" style={{ minWidth: '150px' }}>
+                  <span style={{ fontWeight: 500 }}>
+                    {new Date(dailyViewMonth).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                  </span>
+                </div>
+
+                <Button
+                  variant="outline-secondary"
+                  size="sm"
+                  onClick={() => navigateMonth('next')}
+                  title="Next Month"
+                >
+                  &gt;
+                </Button>
+
+                <div style={{ borderLeft: '1px solid #ccc', height: '20px', margin: '0 10px' }}></div>
+
                 <Button
                   variant="outline-secondary"
                   size="sm"
                   onClick={handleBackToMonthly}
                   style={{ fontSize: "0.875rem" }}
                 >
-                  ← Back to Monthly View
+                  Back to Monthly View
                 </Button>
               </div>
             )}
@@ -806,6 +843,19 @@ const App: React.FC = () => {
                         data={chartData}
                         margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
                         onClick={handleChartClick}
+                        onMouseMove={(data: any) => {
+                          if (timeScope === "month" && data && data.activePayload && data.activePayload[0]) {
+                             const payload = data.activePayload[0].payload;
+                             if (payload.monthKey) {
+                                 setHoveredMonth(payload.monthKey);
+                             }
+                          }
+                        }}
+                        onMouseLeave={() => {
+                          if (timeScope === "month") {
+                            setHoveredMonth(null);
+                          }
+                        }}
                       >
                         <XAxis dataKey="date" tick={{ fontSize: 12 }} />
                         <YAxis
